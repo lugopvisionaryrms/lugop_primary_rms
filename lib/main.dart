@@ -35,8 +35,8 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
   late final WebViewController controller;
 
   // ============ LOCKED SCHOOL ID - SET AT BUILD TIME ============
-  static const String schoolId = String.fromEnvironment('SCHOOL_ID', defaultValue: 'naluso l.e.a');
-  static const String schoolName = String.fromEnvironment('SCHOOL_NAME', defaultValue: 'Naluso L.E.A.');
+  static const String schoolId = String.fromEnvironment('SCHOOL_ID', defaultValue: 'thunga fp');
+  static const String schoolName = String.fromEnvironment('SCHOOL_NAME', defaultValue: 'Thunga Primary');
   // =============================================================
 
   // 1. YOUR PRIMARY SCHOOL ENTRY PORTAL LINK
