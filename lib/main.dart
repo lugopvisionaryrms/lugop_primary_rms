@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,15 +34,20 @@ class PrimaryWebViewScreen extends StatefulWidget {
 class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
   late final WebViewController controller;
 
+  // ============ LOCKED SCHOOL ID - SET AT BUILD TIME ============
+  static const String schoolId = String.fromEnvironment('SCHOOL_ID', defaultValue: 'naluso l.e.a');
+  static const String schoolName = String.fromEnvironment('SCHOOL_NAME', defaultValue: 'Naluso L.E.A.');
+  // =============================================================
+
   // 1. YOUR PRIMARY SCHOOL ENTRY PORTAL LINK
-  final String entryPortalUrl = 'https://lugopvisionaryrms.github.io/primary-portal/?school=naluso%20l.e.a';
+  String get entryPortalUrl =>
+      'https://lugopvisionaryrms.github.io/primary-portal/?school=${Uri.encodeComponent(schoolId)}';
 
   // 2. YOUR SOCIAL / CONTACT LINKS
   // For WhatsApp, use international format without '+' (e.g., 265888123456)
- // 2. YOUR SOCIAL / CONTACT LINKS
   final Uri whatsappUrl = Uri.parse('https://wa.me/265882192585');
   final Uri facebookUrl = Uri.parse('https://www.facebook.com/john.liwinya');
-  final Uri suggestionsUrl = Uri.parse('mailto:livingundergodofpossiblities@gmail.com'); // FIXED WITH mailto:
+  static const String developerEmail = 'livingundergodofpossibilities@gmail.com';
   bool isLoading = true;
 
   @override
@@ -76,6 +82,191 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
     }
   }
 
+  // Show themed confirmation dialog before exiting LUGOP Primary RMS
+  Future<void> _showExitConfirmationDialog() async {
+    if (!mounted) return;
+
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+          contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          title: Row(
+            children: const [
+              Icon(Icons.exit_to_app, color: Color(0xFF003366), size: 24),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Exit LUGOP Primary RMS?',
+                  style: TextStyle(
+                    color: Color(0xFF003366),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: const Text(
+            'Are you sure you want to exit the application?',
+            style: TextStyle(
+              fontSize: 15,
+              color: Colors.black87,
+              height: 1.35,
+            ),
+          ),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF003366),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'CANCEL',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF003366),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'EXIT',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldExit == true && mounted) {
+      await SystemNavigator.pop();
+    }
+  }
+
+  // Show dialog box for Suggestions & Feedback
+  void _showFeedbackDialog() {
+    final TextEditingController feedbackController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        title: Row(
+          children: const [
+            Icon(Icons.feedback, color: Color(0xFF003366), size: 22),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Suggestions & Feedback',
+                style: TextStyle(
+                  color: Color(0xFF003366),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Have a suggestion or facing an issue? Send it directly to the developer!',
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: feedbackController,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                hintText: 'Type your feedback here...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFF003366)),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF003366),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final feedback = feedbackController.text.trim();
+              if (feedback.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please type your feedback before submitting.'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+                return;
+              }
+
+              final Uri emailUri = Uri(
+                scheme: 'mailto',
+                path: developerEmail,
+                query:
+                    'subject=${Uri.encodeComponent('LUGOP Primary RMS Feedback from $schoolName ($schoolId)')}&body=${Uri.encodeComponent(feedback)}',
+              );
+
+              Navigator.pop(context);
+
+              if (await canLaunchUrl(emailUri)) {
+                final launched = await launchUrl(
+                  emailUri,
+                  mode: LaunchMode.externalApplication,
+                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        launched
+                            ? 'Feedback ready to send to $developerEmail. Please tap Send in your email app to confirm delivery.'
+                            : 'Could not open email app. Please check your email setup.',
+                      ),
+                      backgroundColor: launched ? Colors.green : Colors.red,
+                      duration: const Duration(seconds: 4),
+                    ),
+                  );
+                }
+              } else if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('No email app found on this device to send feedback.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('Submit', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -85,9 +276,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
         if (await controller.canGoBack()) {
           await controller.goBack();
         } else {
-          if (context.mounted) {
-            Navigator.of(context).pop();
-          }
+          await _showExitConfirmationDialog();
         }
       },
       child: Scaffold(
@@ -111,9 +300,9 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: const [
                   Text(
                     'LUGOP Primary RMS',
                     style: TextStyle(
@@ -143,7 +332,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
                 } else if (value == 'facebook') {
                   _launchExternalUrl(facebookUrl);
                 } else if (value == 'suggestions') {
-                  _launchExternalUrl(suggestionsUrl);
+                  _showFeedbackDialog();
                 }
               },
               itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
