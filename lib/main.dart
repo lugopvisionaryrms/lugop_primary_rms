@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+  import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -35,8 +35,8 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
   late final WebViewController controller;
 
   // ============ LOCKED SCHOOL ID - SET AT BUILD TIME ============
-  static const String schoolId = String.fromEnvironment('SCHOOL_ID', defaultValue: 'mlambala fp');
-  static const String schoolName = String.fromEnvironment('SCHOOL_NAME', defaultValue: 'Mlambala Primary');
+  static const String schoolId = String.fromEnvironment('SCHOOL_ID', defaultValue: 'naluso l.e.a');
+  static const String schoolName = String.fromEnvironment('SCHOOL_NAME', defaultValue: 'Naluso L.E.A.');
   // =============================================================
 
   // 1. YOUR PRIMARY SCHOOL ENTRY PORTAL LINK
@@ -49,6 +49,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
   final Uri facebookUrl = Uri.parse('https://www.facebook.com/john.liwinya');
   static const String developerEmail = 'livingundergodofpossibilities@gmail.com';
   bool isLoading = true;
+  bool hasConnectionError = false;
 
   @override
   void initState() {
@@ -58,17 +59,47 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
-            if (mounted) setState(() => isLoading = true);
+            if (mounted) {
+              setState(() {
+                isLoading = true;
+                hasConnectionError = false;
+              });
+            }
           },
           onPageFinished: (String url) {
-            if (mounted) setState(() => isLoading = false);
+            if (mounted) {
+              setState(() {
+                isLoading = false;
+              });
+            }
           },
           onWebResourceError: (WebResourceError error) {
-            if (mounted) setState(() => isLoading = false);
+            // Ignore minor sub-resource failures (images, fonts, scripts) so
+            // only main-frame or primary portal load failures trigger the error screen.
+            final bool isMainFrame = error.isForMainFrame ?? true;
+            final String failingUrl = error.url ?? '';
+            final bool isPortalUrl =
+                failingUrl.isEmpty || failingUrl.startsWith(entryPortalUrl) || failingUrl.contains('primary-portal');
+
+            if (isMainFrame && isPortalUrl && mounted) {
+              setState(() {
+                isLoading = false;
+                hasConnectionError = true;
+              });
+            }
           },
         ),
       )
       ..loadRequest(Uri.parse(entryPortalUrl));
+  }
+
+  void _retryPortalLoad() {
+    if (!mounted) return;
+    setState(() {
+      hasConnectionError = false;
+      isLoading = true;
+    });
+    controller.loadRequest(Uri.parse(entryPortalUrl));
   }
 
   // Function to open external links safely
@@ -267,6 +298,82 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
     );
   }
 
+  Widget _buildConnectionErrorScreen() {
+    return Container(
+      color: Colors.white,
+      width: double.infinity,
+      height: double.infinity,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF003366).withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.wifi_off,
+              size: 56,
+              color: Color(0xFF003366),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Unable to Connect',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF003366),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            "We couldn't load the school portal. Please check your internet connection and try again.",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              color: Colors.black87,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Please ensure your mobile data or Wi-Fi is switched on and try again.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey,
+            ),
+          ),
+          const SizedBox(height: 28),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF003366),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: _retryPortalLoad,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            label: const Text(
+              'RETRY',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -373,6 +480,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
         body: Stack(
           children: [
             WebViewWidget(controller: controller),
+            if (hasConnectionError) _buildConnectionErrorScreen(),
             if (isLoading)
               Container(
                 color: Colors.white,
@@ -387,4 +495,4 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen> {
       ),
     );
   }
-}
+}                                                                  
