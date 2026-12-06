@@ -106,7 +106,9 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
           },
           onPageFinished: (String url) async {
             if (mounted) {
-              setState(() => isLoading = false);
+              setState(() {
+                isLoading = false;
+              });
             }
             if (!hasConnectionError) {
               await _applyWebViewSettings();
