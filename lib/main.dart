@@ -113,7 +113,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
           onWebResourceError: (WebResourceError error) {
             // Ignore minor sub-resource failures (images, fonts, scripts) so
             // only main-frame or primary portal load failures trigger the error screen.
-            final bool isMainFrame = error.isForMainFrame;
+            final bool isMainFrame = error.isForMainFrame ?? true;
             final String failingUrl = error.url ?? '';
             final bool isPortalUrl = failingUrl.isEmpty ||
                 failingUrl.startsWith(entryPortalUrl) ||
