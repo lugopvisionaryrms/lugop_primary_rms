@@ -236,6 +236,7 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
       final int zoomPercent = _fontSizePercent(_fontSizePref);
       final double scaleFactor = zoomPercent / 100.0;
       final bool useDark = _isEffectiveDarkMode();
+      final String targetTheme = useDark ? 'dark' : 'light';
 
       final String jsCode = '''
         (function() {
@@ -243,31 +244,19 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
             var root = document.documentElement;
             var body = document.body;
             if (root) {
-              root.setAttribute('data-theme', '${useDark ? 'dark' : 'light'}');
-              root.style.colorScheme = '${useDark ? 'dark' : 'light'}';
+              root.setAttribute('data-theme', '$targetTheme');
+              root.style.colorScheme = '$targetTheme';
               root.style.fontSize = '${zoomPercent}%';
               if ('zoom' in root.style) {
                 root.style.zoom = '${scaleFactor}';
               }
             }
             if (body) {
-              body.setAttribute('data-theme', '${useDark ? 'dark' : 'light'}');
+              body.setAttribute('data-theme', '$targetTheme');
               body.style.fontSize = '${scaleFactor.toStringAsFixed(2)}rem';
             }
-
-            var styleId = 'lugop_primary_theme_style';
-            var existingStyle = document.getElementById(styleId);
-            if (${useDark ? 'true' : 'false'}) {
-              if (!existingStyle) {
-                var s = document.createElement('style');
-                s.id = styleId;
-                s.textContent =
-                  'html, body { background-color: #121212 !important; color: #EAEAEA !important; }' +
-                  'img, video, canvas, svg, picture { filter: none !important; }';
-                (document.head || document.documentElement).appendChild(s);
-              }
-            } else if (existingStyle) {
-              existingStyle.remove();
+            if (typeof window.lugopSetTheme === 'function') {
+              window.lugopSetTheme('$targetTheme');
             }
 
             var metaViewport = document.querySelector('meta[name="viewport"]');
