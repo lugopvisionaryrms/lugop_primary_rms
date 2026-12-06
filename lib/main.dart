@@ -108,18 +108,13 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
             if (mounted) {
               setState(() => isLoading = false);
             }
-            await _applyWebViewSettings();
+            if (!hasConnectionError) {
+              await _applyWebViewSettings();
+            }
           },
           onWebResourceError: (WebResourceError error) {
-            // Ignore minor sub-resource failures (images, fonts, scripts) so
-            // only main-frame or primary portal load failures trigger the error screen.
             final bool isMainFrame = error.isForMainFrame ?? true;
-            final String failingUrl = error.url ?? '';
-            final bool isPortalUrl = failingUrl.isEmpty ||
-                failingUrl.startsWith(entryPortalUrl) ||
-                failingUrl.contains('primary-portal');
-
-            if (isMainFrame && isPortalUrl && mounted) {
+            if (isMainFrame && mounted) {
               setState(() {
                 isLoading = false;
                 hasConnectionError = true;
@@ -143,7 +138,19 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
   void didChangePlatformBrightness() {
     if (_themeModePref == 'system') {
       _syncFlutterThemeMode('system');
-      _applyWebViewSettings();
+      if (!hasConnectionError) {
+        _applyWebViewSettings();
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _themeModePref == 'system') {
+      _syncFlutterThemeMode('system');
+      if (!hasConnectionError) {
+        _applyWebViewSettings();
+      }
     }
   }
 
@@ -181,7 +188,9 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
       });
 
       _syncFlutterThemeMode(savedTheme);
-      await _applyWebViewSettings();
+      if (!hasConnectionError) {
+        await _applyWebViewSettings();
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _prefsLoaded = true);
@@ -237,9 +246,10 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
       final double scaleFactor = zoomPercent / 100.0;
       final bool useDark = _isEffectiveDarkMode();
       final String targetTheme = useDark ? 'dark' : 'light';
+      final String allowZoomJs = _zoomEnabledPref ? 'true' : 'false';
 
       final String jsCode = '''
-        (function() {
+        (function applyLugopThemeAndDisplay() {
           try {
             var root = document.documentElement;
             var body = document.body;
@@ -258,13 +268,14 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
             if (typeof window.lugopSetTheme === 'function') {
               window.lugopSetTheme('$targetTheme');
             }
+            window.postMessage({ type: 'LUGOP_SET_THEME', theme: '$targetTheme' }, '*');
 
             var metaViewport = document.querySelector('meta[name="viewport"]');
             if (metaViewport) {
               var content = metaViewport.getAttribute('content') || '';
               content = content.replace(/user-scalable=(no|yes)/gi, '');
               content = content.replace(/maximum-scale=[0-9.]+/gi, '');
-              if (${_zoomEnabledPref ? 'true' : 'false'}) {
+              if ($allowZoomJs) {
                 content = content + ', user-scalable=yes, maximum-scale=4.0';
               } else {
                 content = content + ', user-scalable=no, maximum-scale=1.0';
@@ -276,6 +287,10 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
       ''';
 
       await controller.runJavaScript(jsCode);
+      await Future.delayed(const Duration(milliseconds: 250));
+      if (mounted && !hasConnectionError) {
+        await controller.runJavaScript(jsCode);
+      }
     } catch (_) {}
   }
 
@@ -284,21 +299,27 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
     _syncFlutterThemeMode(mode);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefThemeModeKey, mode);
-    await _applyWebViewSettings();
+    if (!hasConnectionError) {
+      await _applyWebViewSettings();
+    }
   }
 
   Future<void> _setFontSize(String sizeKey) async {
     setState(() => _fontSizePref = sizeKey);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefFontSizeKey, sizeKey);
-    await _applyWebViewSettings();
+    if (!hasConnectionError) {
+      await _applyWebViewSettings();
+    }
   }
 
   Future<void> _setZoomEnabled(bool enabled) async {
     setState(() => _zoomEnabledPref = enabled);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefZoomEnabledKey, enabled);
-    await _applyWebViewSettings();
+    if (!hasConnectionError) {
+      await _applyWebViewSettings();
+    }
   }
 
   Future<void> _confirmAndResetSettings(BuildContext sheetContext) async {
@@ -357,7 +378,9 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
       await prefs.setString(_prefThemeModeKey, 'system');
       await prefs.setString(_prefFontSizeKey, 'normal');
       await prefs.setBool(_prefZoomEnabledKey, true);
-      await _applyWebViewSettings();
+      if (!hasConnectionError) {
+        await _applyWebViewSettings();
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -850,8 +873,13 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
   }
 
   Widget _buildConnectionErrorScreen() {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color bgColor = isDark ? const Color(0xFF101418) : Colors.white;
+    final Color bodyTextColor = isDark ? const Color(0xFFE8EAED) : Colors.black87;
+    final Color hintTextColor = isDark ? const Color(0xFF9AA0A6) : Colors.grey;
+
     return Container(
-      color: Colors.white,
+      color: bgColor,
       width: double.infinity,
       height: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -861,42 +889,42 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: const Color(0xFF003366).withOpacity(0.1),
+              color: const Color(0xFF003366).withOpacity(isDark ? 0.28 : 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.wifi_off,
               size: 56,
-              color: Color(0xFF003366),
+              color: isDark ? const Color(0xFF8AB4F8) : const Color(0xFF003366),
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Unable to Connect',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF003366),
+              color: isDark ? const Color(0xFF8AB4F8) : const Color(0xFF003366),
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             "We couldn't load the school portal. Please check your internet connection and try again.",
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 15,
-              color: Colors.black87,
+              color: bodyTextColor,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'Please ensure your mobile data or Wi-Fi is switched on and try again.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.grey,
+              color: hintTextColor,
             ),
           ),
           const SizedBox(height: 28),
@@ -1047,7 +1075,9 @@ class _PrimaryWebViewScreenState extends State<PrimaryWebViewScreen>
             if (hasConnectionError) _buildConnectionErrorScreen(),
             if (isLoading)
               Container(
-                color: Colors.white,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF101418)
+                    : Colors.white,
                 child: const Center(
                   child: CircularProgressIndicator(
                     valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF003366)),
